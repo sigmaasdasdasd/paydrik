@@ -357,7 +357,7 @@ function updatePlayer(dt) {
 
   // Max-inspired arcade handling: speed-sensitive steering and reduced grip on wet roads.
   // This is a new, lightweight model written for the browser build.
-  const grip=raining?.66:.98;
+  const grip = raining ? 0.66 : 0.98;
   const absSpeed=Math.abs(longitudinal);
   if(input.throttle){
     const engineForce=9.6*(1-.28*Math.min(absSpeed/44,1));
@@ -372,7 +372,7 @@ function updatePlayer(dt) {
   if(!input.throttle&&!input.brake&&Math.abs(longitudinal)<.12)longitudinal=0;
   longitudinal=THREE.MathUtils.clamp(longitudinal,-10,44);
 
-  const gripNow=grip*(input.hand?.56:1);
+  const gripNow = grip * (input.hand ? 0.56 : 1);
   lateral*=Math.exp(-dt*(input.hand?2.25:9.2*gripNow));
   const steerCommand=input.steer*(.37/(1+longitudinal*longitudinal*.013/gripNow));
   player.rotation.y-=steerCommand*longitudinal*dt/3.8;
