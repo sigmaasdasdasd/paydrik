@@ -27,7 +27,9 @@ export function initialiseVehicleDamage(car, mass = 1500) {
       trunkPosition: car.trunk.position.clone(),
       trunkRotation: car.trunk.rotation.clone(),
       frontBumperPosition: car.frontBumper.position.clone(),
-      rearBumperPosition: car.rearBumper.position.clone()
+      rearBumperPosition: car.rearBumper.position.clone(),
+      frontBumperRotation: car.frontBumper.rotation.clone(),
+      rearBumperRotation: car.rearBumper.rotation.clone()
     }
   };
   car.damageState = state;
@@ -78,7 +80,7 @@ function applyMeshDent(car, pointLocal, normalLocal, depth) {
 }
 
 function maybeDetachBumper(car, zone, depth, normal, relativeSpeed, scene) {
-  if (depth < 0.92 || !scene) return;
+  if (depth < 0.92 || !scene || (zone !== 'front' && zone !== 'rear')) return;
   const isFront = zone === 'front';
   const key = isFront ? 'frontBumper' : 'rearBumper';
   const bumper = car[key];
@@ -144,6 +146,11 @@ export function applyVehicleImpact(car, point, normal, relativeSpeed, otherMass 
 
   const percentGain = 2.5 + rawDepth * 13.5 + Math.min(12, energy / 18000);
   state.total = clamp(state.total + percentGain, 0, 100);
+  if (zone === 'front' && state.total > 28) {
+    for (const light of car.headlights) {
+      if (light.position.z < 0) light.material.emissiveIntensity = Math.max(0.08, 2 - state.total * 0.035);
+    }
+  }
   maybeDetachBumper(car, zone, depth, normal, relativeSpeed, scene);
   return { severity: rawDepth, depth, zone, energy, total: state.total };
 }
@@ -170,6 +177,10 @@ export function repairVehicle(car, scene = null) {
       car.root.add(part);
     }
     part.position.copy(state.original[originalKey]);
+    part.rotation.copy(state.original[partKey === 'frontBumper' ? 'frontBumperRotation' : 'rearBumperRotation']);
+  }
+  for (const light of car.headlights) {
+    light.material.emissiveIntensity = light.position.z < 0 ? 2 : 1.6;
   }
   car.hood.position.copy(state.original.hoodPosition);
   car.hood.rotation.copy(state.original.hoodRotation);
