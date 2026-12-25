@@ -5,7 +5,7 @@ const canvas = $('scene');
 const isMobile = matchMedia('(pointer:coarse)').matches || innerWidth < 760;
 let renderer, scene, camera, player, bodyMesh, traffic = [], pedestrians = [], buildings = [], rain, rainPositions;
 let dayMode = 0, raining = true, qualityMode = 'AUTO', paused = false, toastTimer = 0;
-let damage = 0, speed = 0, playerVelocity = new THREE.Vector3(), lastHit = 0, hornCooldown = 0;
+let damage = 0, speed = 0, reverseGear = false, playerVelocity = new THREE.Vector3(), lastHit = 0, hornCooldown = 0;
 const clock = new THREE.Clock();
 const keys = Object.create(null);
 const touch = {left:false,right:false,gas:false,brake:false,horn:false};
@@ -286,7 +286,7 @@ function updateRain(dt) {
   const a=rain.geometry.attributes.position.array;
   for(let i=0;i<a.length;i+=6){
     a[i]+=.25*dt;a[i+1]-=27*dt;a[i+2]+=1.7*dt;
-    if(a[i+1]<-1){a[i]=player.position.x+(Math.random()-.5)*72;a[i+1]=22+Math.random()*18;a[i+2]=player.position.z+(Math.random()-.5)*72;}
+    if(a[i+1]<-1){a[i]=(Math.random()-.5)*72;a[i+1]=22+Math.random()*18;a[i+2]=(Math.random()-.5)*72;}
     a[i+3]=a[i]-.13;a[i+4]=a[i+1]-1.25;a[i+5]=a[i+2]+.08;
   }
   rain.geometry.attributes.position.needsUpdate=true;
@@ -357,11 +357,12 @@ function updatePlayer(dt) {
   if(input.throttle)longitudinal+=16.5*input.throttle*dt;
   if(input.brake){
     if(longitudinal>0)longitudinal=Math.max(0,longitudinal-25*dt);
-    else longitudinal=Math.min(0,longitudinal+13*dt);
+    else longitudinal=Math.max(-10,longitudinal-8*dt);
   }
   longitudinal*=Math.max(0,1-(input.throttle?0.12:0.72)*dt);
   const maxSpeed=qualityMode==='LOW'?37:43;
   longitudinal=THREE.MathUtils.clamp(longitudinal,-10,maxSpeed);
+  reverseGear=longitudinal<-.4;
   lateral*=Math.max(0,1-(input.hand?2.8:8.5)*dt);
   const steerFactor=.22+Math.min(Math.abs(longitudinal)/9,1.15);
   player.rotation.y+=input.steer*1.48*steerFactor*dt*Math.sign(longitudinal||1);
@@ -467,7 +468,7 @@ function bindUI() {
   $('resetBtn').addEventListener('click',()=>{resetCar();togglePause();});
   document.querySelectorAll('[data-control]').forEach((button)=>{
     const key=button.dataset.control;
-    const down=(e)=>{e.preventDefault();touch[key]=true;button.classList.add('active');if(key==='horn')flashHorn();};
+    const down=(e)=>{e.preventDefault();if(button.setPointerCapture)button.setPointerCapture(e.pointerId);touch[key]=true;button.classList.add('active');if(key==='horn')flashHorn();};
     const up=(e)=>{e.preventDefault();touch[key]=false;button.classList.remove('active');};
     button.addEventListener('pointerdown',down);
     button.addEventListener('pointerup',up);
@@ -499,7 +500,7 @@ function animate() {
   hornCooldown=Math.max(0,hornCooldown-dt);toastTimer=Math.max(0,toastTimer-dt);
   if(toastTimer<=0)$('toast').classList.remove('show');
   $('speed').textContent=String(Math.round(speed*3.6)).padStart(3,'0');
-  $('gear').textContent=speed<.4?'N':(updateControls().brake?'R':'D');
+  $('gear').textContent=speed<.4?'N':(reverseGear?'R':'D');
   if(Math.random()<.045)drawMap();
   renderer.render(scene,camera);
 }
