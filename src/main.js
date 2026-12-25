@@ -133,7 +133,7 @@ function createStreetProps() {
   const trunk=new THREE.MeshStandardMaterial({color:0x594638,roughness:1});
   const leafMats=[0x496951,0x5d745b,0x3e6258].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.94}));
   const r=seeded(773);
-  for(let i=0;i<100;i++){
+  for(let i=0;i<(isMobile?58:100);i++){
     const axis=Math.floor(r()*2), road=Math.floor(r()*5-2)*roadStep, along=(r()-.5)*410, side=r()>.5?1:-1;
     const x=axis===0?road+side*(14+r()*2):along;
     const z=axis===0?along:road+side*(14+r()*2);
@@ -229,7 +229,7 @@ function createPlayer() {
 function createTraffic() {
   const colors=[0xc9c5b7,0xb35e43,0x4e7582,0x8a9b9b,0x4c5359,0xc0a56f,0x6b7896];
   const r=seeded(491);
-  for(let i=0;i<14;i++){
+  for(let i=0;i<(isMobile?8:14);i++){
     const axis=i%2, dir=r()>.5?1:-1, lane= r()>.5?4.7:-4.7, road=(Math.floor(r()*5)-2)*roadStep;
     const car=makeCar(colors[Math.floor(r()*colors.length)],false);
     const x=axis===0?road+lane:(r()-.5)*390;
@@ -261,7 +261,7 @@ function makePedestrian(x,z,dirX,dirZ,seed) {
 }
 function createPedestrians() {
   const r=seeded(1295);
-  for(let i=0;i<52;i++){
+  for(let i=0;i<(isMobile?24:52);i++){
     const axis=i%2, road=(Math.floor(r()*5)-2)*roadStep, side=r()>.5?1:-1, along=(r()-.5)*400;
     const offset=11.4+ r()*1.7;
     const x=axis===0?road+side*offset:along;
@@ -354,18 +354,29 @@ function updatePlayer(dt) {
   const right=new THREE.Vector3(1,0,0).applyQuaternion(player.quaternion);
   let longitudinal=playerVelocity.dot(forward);
   let lateral=playerVelocity.dot(right);
-  if(input.throttle)longitudinal+=16.5*input.throttle*dt;
+
+  // Max-inspired arcade handling: speed-sensitive steering and reduced grip on wet roads.
+  // This is a new, lightweight model written for the browser build.
+  const grip=raining?.66:.98;
+  const absSpeed=Math.abs(longitudinal);
+  if(input.throttle){
+    const engineForce=9.6*(1-.28*Math.min(absSpeed/44,1));
+    longitudinal+=engineForce*dt;
+  }
   if(input.brake){
-    if(longitudinal>0)longitudinal=Math.max(0,longitudinal-25*dt);
+    if(longitudinal>.15)longitudinal=Math.max(0,longitudinal-23*dt);
     else longitudinal=Math.max(-10,longitudinal-8*dt);
   }
-  longitudinal*=Math.max(0,1-(input.throttle?0.12:0.72)*dt);
-  const maxSpeed=qualityMode==='LOW'?37:43;
-  longitudinal=THREE.MathUtils.clamp(longitudinal,-10,maxSpeed);
-  reverseGear=longitudinal<-.4;
-  lateral*=Math.max(0,1-(input.hand?2.8:8.5)*dt);
-  const steerFactor=.22+Math.min(Math.abs(longitudinal)/9,1.15);
-  player.rotation.y+=input.steer*1.48*steerFactor*dt*Math.sign(longitudinal||1);
+  const rollingDrag=(.19+absSpeed*.032)*dt;
+  longitudinal-=Math.sign(longitudinal)*rollingDrag;
+  if(!input.throttle&&!input.brake&&Math.abs(longitudinal)<.12)longitudinal=0;
+  longitudinal=THREE.MathUtils.clamp(longitudinal,-10,44);
+
+  const gripNow=grip*(input.hand?.56:1);
+  lateral*=Math.exp(-dt*(input.hand?2.25:9.2*gripNow));
+  const steerCommand=input.steer*(.37/(1+longitudinal*longitudinal*.013/gripNow));
+  player.rotation.y-=steerCommand*longitudinal*dt/3.8;
+
   const newForward=new THREE.Vector3(0,0,-1).applyQuaternion(player.quaternion);
   const newRight=new THREE.Vector3(1,0,0).applyQuaternion(player.quaternion);
   playerVelocity.copy(newForward.multiplyScalar(longitudinal).add(newRight.multiplyScalar(lateral)));
@@ -374,8 +385,8 @@ function updatePlayer(dt) {
   speed=playerVelocity.length();
   player.userData.wheels.forEach((w)=>{w.rotation.x+=longitudinal*dt*2.1;});
   player.position.y=0;
-  player.rotation.z=THREE.MathUtils.damp(player.rotation.z,-input.steer*.035*Math.min(speed/20,1),5,dt);
-  player.rotation.x=THREE.MathUtils.damp(player.rotation.x, input.brake*.025,4,dt);
+  player.rotation.z=THREE.MathUtils.damp(player.rotation.z,-input.steer*.045*Math.min(speed/20,1),5,dt);
+  player.rotation.x=THREE.MathUtils.damp(player.rotation.x,input.brake*.025,4,dt);
 }
 function updateTraffic(dt) {
   for(const item of traffic){
