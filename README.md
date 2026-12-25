@@ -6,11 +6,23 @@ A mobile-first open-city driving sandbox built with Three.js. This is an origina
 
 The game is a browser app. No build step is required.
 
-1. Open this repository with GitHub Pages enabled, or download the repository.
-2. For local testing, run a small static server from the project folder:
-   - Windows: `py -m http.server 8000`
-   - macOS/Linux: `python3 -m http.server 8000`
-3. Open `http://localhost:8000` in a modern browser.
+### Publish with GitHub Pages
+
+For the first deployment, enable Pages once in the repository settings:
+
+1. Open **Settings → Pages**.
+2. Under **Build and deployment → Source**, select **GitHub Actions**.
+3. Return to **Actions → Deploy PAYDRIK to GitHub Pages** and rerun the latest workflow.
+
+The `configure-pages` step returns **404** when the repository has no Pages site configured yet. This is a repository setting, not a JavaScript error. The workflow cannot create that first Pages site with the default `GITHUB_TOKEN`.
+
+### Run locally
+
+Run a static server from the project folder:
+- Windows: `py -m http.server 8000`
+- macOS/Linux: `python3 -m http.server 8000`
+
+Open `http://localhost:8000` in a modern browser.
 
 Three.js is loaded from jsDelivr, so the first launch needs an internet connection.
 
@@ -35,23 +47,30 @@ Three.js is loaded from jsDelivr, so the first launch needs an internet connecti
 - AI traffic cars moving around the city.
 - Pedestrians who notice fast-approaching cars and react to the horn by fleeing.
 - Rain streaks, wet asphalt material, puddles, day/night lighting and fog.
-- Vertex-based dents on the car body after collisions.
+- A spring-damper suspension model with independent wheel travel, chassis pitch and body roll.
+- Mass-dependent two-vehicle collision impulses, speed-sensitive steering, aerodynamic drag and rain-reduced tyre grip.
+- Progressive five-cell crush zones at the front, rear and sides of each car.
+- Deforming body panels, bent hood/trunk alignment, damaged headlights and detachable bumpers after severe impacts.
 - Mobile touch controls, adaptive resolution and a compact minimap.
 
 ## Technical notes
 
 - Three.js 0.175.0 / WebGL.
 - No downloaded 3D asset packs; the prototype builds its scene from procedural geometry.
-- The handling and damage systems are original lightweight implementations for this browser prototype. The driving model takes high-level inspiration from the speed-sensitive steering and wet-grip approach visible in the Nordspur Max source, but does not copy or port its proprietary implementation.
+- Vehicle simulation is split into `src/vehicle-physics.js` and `src/damage-system.js`. The implementation is newly written for PAYDRIK and uses high-level ideas studied in Nordspur Max, including speed-sensitive steering, wet grip, spring-damper suspension, mass-dependent impacts and progressive crush zones. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution.
 - The renderer automatically lowers pixel ratio on touch devices. Use the graphics button to switch between LOW, HIGH and AUTO.
 
 ## Roadmap
 
-1. Better vehicle suspension, tire grip, collision response and destructible parts.
-2. More varied districts, interiors, garages and missions.
-3. More detailed pedestrian schedules, crosswalk behaviour and traffic signals.
-4. Improved wet-surface reflections, headlight lighting and rain accumulation.
-5. Vehicle selection, tuning, save data and installable PWA support.
+1. Improve collision deformation so doors, glass, wheels and suspension arms can fail independently.
+2. Add more districts, interiors, garages and missions.
+3. Give pedestrians schedules, crossing behaviour, fear memory and traffic awareness.
+4. Add higher-quality wet-surface reflections, headlight beams, rain accumulation and puddle ripples.
+5. Add vehicle selection, tuning, save data and installable PWA support.
+
+## Credits
+
+Vehicle physics research: **Cryptopiy • https://www.youtube.com/@cryptopiy_**. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 
