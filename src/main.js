@@ -235,7 +235,7 @@ function createTraffic() {
     const x=axis===0?road+lane:(r()-.5)*390;
     const z=axis===0?(r()-.5)*390:road+lane;
     car.root.position.set(x,0,z);
-    const angle=axis===0?(dir>0?Math.PI:0):(dir>0?-Math.PI/2:Math.PI/2);
+    const angle=axis===0?(dir>0?0:Math.PI):(dir>0?-Math.PI/2:Math.PI/2);
     car.root.rotation.y=angle;
     traffic.push({car,axis,dir,lane,road,velocity:7+r()*8,cooldown:0});
   }
