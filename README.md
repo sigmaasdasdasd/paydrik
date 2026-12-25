@@ -31,7 +31,7 @@ Three.js is loaded from jsDelivr, so the first launch needs an internet connecti
 ## Prototype features
 
 - Procedural city blocks, roads, sidewalks, buildings, trees and street lamps.
-- Third-person arcade vehicle handling with speed-sensitive steering and lateral grip.
+- Third-person arcade vehicle handling with speed-sensitive steering, rolling resistance, lateral grip and reduced traction on wet roads.
 - AI traffic cars moving around the city.
 - Pedestrians who notice fast-approaching cars and react to the horn by fleeing.
 - Rain streaks, wet asphalt material, puddles, day/night lighting and fog.
@@ -42,7 +42,7 @@ Three.js is loaded from jsDelivr, so the first launch needs an internet connecti
 
 - Three.js 0.175.0 / WebGL.
 - No downloaded 3D asset packs; the prototype builds its scene from procedural geometry.
-- The handling and damage systems are original lightweight implementations for this browser prototype. They are not a port of another game's proprietary physics code.
+- The handling and damage systems are original lightweight implementations for this browser prototype. The driving model takes high-level inspiration from the speed-sensitive steering and wet-grip approach visible in the Nordspur Max source, but does not copy or port its proprietary implementation.
 - The renderer automatically lowers pixel ratio on touch devices. Use the graphics button to switch between LOW, HIGH and AUTO.
 
 ## Roadmap
