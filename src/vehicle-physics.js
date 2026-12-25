@@ -48,8 +48,6 @@ export function integrateVehicle(root, velocity, input, dt, wetness, state) {
 
   const wet = clamp(wetness, 0, 1);
   const tyreGrip = clamp(1 - wet * 0.48, 0.48, 1);
-  const handbrakeGrip = input.hand ? 0.34 : 1;
-  const effectiveGrip = tyreGrip * handbrakeGrip;
 
   // Engine force fades with speed. Drag is split into rolling and aerodynamic terms.
   if (input.throttle) {
