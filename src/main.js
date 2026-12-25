@@ -180,7 +180,7 @@ function makeCar(color,isPlayerCar) {
   const rearBumper=addBox(root,1.86,.13,.16,0,.49,2.05,dark);
   const headlights=[];
   for(const z of [-1.76,1.76]) for(const x of [-.73,.73]){
-    const head=new THREE.Mesh(new THREE.BoxGeometry(.48,.16,.06),z<0?lamp:rearLamp);
+    const head=new THREE.Mesh(new THREE.BoxGeometry(.48,.16,.06),(z<0?lamp:rearLamp).clone());
     head.position.set(x,1.0,z);root.add(head);headlights.push(head);
   }
   const wheels=[];
@@ -371,7 +371,6 @@ function updatePlayer(dt) {
   speed=playerVelocity.length();
   reverseGear=result.longitudinal<-.35;
   stepSuspension(car,car.physics,input,dt,speed);
-  if(!car.physics || !car.wheels) return;
   player.position.y=car.physics.heave;
 }
 function updateTraffic(dt) {
