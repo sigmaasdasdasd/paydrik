@@ -28,6 +28,8 @@ jobs:
         with:
           node-version: 22
       - run: node --check src/main.js
+      - name: Pages setup reminder
+        run: echo "::notice title=One-time setup::Before the first deploy, open Settings then Pages and select GitHub Actions as the Source."
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload site
