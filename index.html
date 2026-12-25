@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#091015">
+  <meta name="description" content="PAYDRIK: CITY RUN — мобильная 3D-игра с открытым городом, машинами, дождём и живыми NPC.">
+  <title>PAYDRIK: CITY RUN</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main id="game">
+    <canvas id="scene" aria-label="Игровой мир PAYDRIK"></canvas>
+    <div class="vignette"></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">P</div>
+        <div>
+          <div class="brand-name">PAYDRIK<span>:</span> CITY RUN</div>
+          <div class="brand-sub">OPEN CITY EXPERIMENT · BUILD 0.1</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="glass-button" id="weatherBtn">☂ <span>ДОЖДЬ</span></button>
+        <button class="glass-button" id="timeBtn">◐ <span>НОЧЬ</span></button>
+        <button class="glass-button" id="qualityBtn">◈ <span>ГРАФИКА: AUTO</span></button>
+        <button class="icon-button" id="pauseBtn" aria-label="Пауза">Ⅱ</button>
+      </div>
+    </header>
+
+    <section class="hud-left">
+      <div class="mission-card">
+        <div class="eyebrow"><span class="live-dot"></span> СВОБОДНЫЙ РЕЖИМ</div>
+        <div class="mission-title">Город твой.</div>
+        <div class="mission-copy" id="eventText">Садись за руль. Исследуй улицы. Не забывай смотреть по сторонам.</div>
+        <div class="mission-divider"></div>
+        <div class="stat-row"><span>СОСТОЯНИЕ АВТО</span><strong id="damageText">0% повреждений</strong></div>
+        <div class="damage-track"><i id="damageFill"></i></div>
+      </div>
+      <div class="mini-map">
+        <div class="mini-map-head"><span>РАЙОН / 01</span><span class="map-live">● LIVE</span></div>
+        <canvas id="map" width="160" height="160"></canvas>
+      </div>
+    </section>
+
+    <section class="hud-right">
+      <div class="speed-panel">
+        <div class="speed-top"><span>СКОРОСТЬ</span><span class="gear" id="gear">D</span></div>
+        <div class="speed-value"><span id="speed">000</span><small>KM/H</small></div>
+        <div class="speed-bottom"><span id="weatherLabel">ЛЁГКИЙ ДОЖДЬ</span><span id="timeLabel">ДЕНЬ</span></div>
+      </div>
+      <div class="toast" id="toast">Добро пожаловать в PAYDRIK</div>
+    </section>
+
+    <div class="bottom-hint" id="hint">WASD / СТРЕЛКИ — ЕХАТЬ <b>·</b> SPACE — РУЧНИК <b>·</b> H — СИГНАЛ</div>
+
+    <div class="mobile-controls" id="mobileControls">
+      <div class="steer-pad">
+        <button class="control-button steer" data-control="left">‹</button>
+        <button class="control-button steer" data-control="right">›</button>
+      </div>
+      <div class="pedal-pad">
+        <button class="control-button small" data-control="horn">HORN</button>
+        <button class="control-button brake" data-control="brake">ТОРМОЗ</button>
+        <button class="control-button gas" data-control="gas">ГАЗ</button>
+      </div>
+    </div>
+
+    <div class="pause-screen hidden" id="pauseScreen">
+      <div class="pause-card">
+        <div class="eyebrow">PAYDRIK // SYSTEM</div>
+        <h1>Пауза</h1>
+        <p>Город никуда не денется. Хотя NPC уже обсуждают твою парковку.</p>
+        <button class="primary-button" id="resumeBtn">ПРОДОЛЖИТЬ</button>
+        <button class="secondary-button" id="resetBtn">ВЕРНУТЬ МАШИНУ НА ДОРОГУ</button>
+      </div>
+    </div>
+
+    <div class="loading-screen" id="loading">
+      <div class="loading-logo">PAYDRIK<span>.</span></div>
+      <div class="loading-caption">ГОРОД ПРОСЫПАЕТСЯ</div>
+      <div class="loading-line"><i></i></div>
+      <div class="loading-note" id="loadingNote">Создаём улицы и загружаем погоду...</div>
+    </div>
+    <div class="fatal hidden" id="fatal"></div>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
