@@ -1,4 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.175.0/build/three.module.js';
+import { createVehicleDynamics, integrateVehicle, stepSuspension, resolveStaticImpact, resolveVehiclePair } from './vehicle-physics.js';
+import { initialiseVehicleDamage, applyVehicleImpact, repairVehicle, updateLooseParts } from './damage-system.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -15,7 +17,6 @@ const worldUp = new THREE.Vector3(0,1,0);
 const tempObject = new THREE.Object3D();
 const buildingMaterial = [];
 let hemi, sun, roadMaterial;
-let bodyBase = null, bodyDents = null;
 
 function toast(message) {
   $('toast').textContent = message;
@@ -169,17 +170,18 @@ function makeCar(color,isPlayerCar) {
   const rim=new THREE.MeshStandardMaterial({color:0x9ba9aa,metalness:.9,roughness:.22});
   const lamp=new THREE.MeshStandardMaterial({color:0xe6f8ff,emissive:0xa8eaff,emissiveIntensity:2});
   const rearLamp=new THREE.MeshStandardMaterial({color:0xff3f29,emissive:0xff160a,emissiveIntensity:1.6});
-  const bodyGeo=new THREE.BoxGeometry(2.08,.64,4.18,8,4,16);
+  const bodyGeo=new THREE.BoxGeometry(2.08,.64,4.18,12,5,20);
   const body=new THREE.Mesh(bodyGeo,paint);body.position.y=.78;body.castShadow=true;body.receiveShadow=true;root.add(body);
   const hood=addBox(root,1.84,.17,1.05,0,1.04,-1.34,paint);
   const trunk=addBox(root,1.82,.18,.78,0,1.02,1.52,paint);
   const cabin=addBox(root,1.55,.8,1.82,0,1.42,.02,glass);
   const roof=addBox(root,1.42,.11,1.45,0,1.87,.02,paint);
-  addBox(root,1.86,.13,.16,0,.48,-2.05,dark);
-  addBox(root,1.86,.13,.16,0,.49,2.05,dark);
+  const frontBumper=addBox(root,1.86,.13,.16,0,.48,-2.05,dark);
+  const rearBumper=addBox(root,1.86,.13,.16,0,.49,2.05,dark);
+  const headlights=[];
   for(const z of [-1.76,1.76]) for(const x of [-.73,.73]){
     const head=new THREE.Mesh(new THREE.BoxGeometry(.48,.16,.06),z<0?lamp:rearLamp);
-    head.position.set(x,1.0,z);root.add(head);
+    head.position.set(x,1.0,z);root.add(head);headlights.push(head);
   }
   const wheels=[];
   for(const x of [-1.06,1.06]) for(const z of [-1.35,1.35]){
@@ -192,37 +194,26 @@ function makeCar(color,isPlayerCar) {
   const shadow=new THREE.Mesh(new THREE.CircleGeometry(2.3,20),new THREE.MeshBasicMaterial({color:0x05090c,transparent:true,opacity:.28,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;shadow.position.y=.04;root.add(shadow);
   scene.add(root);
-  return {root,body,wheels,paint,isPlayerCar};
+  const mass=isPlayerCar?1580:1320;
+  const car={root,body,wheels,paint,isPlayerCar,mass,hood,trunk,frontBumper,rearBumper,headlights};
+  car.physics=createVehicleDynamics(mass);
+  initialiseVehicleDamage(car,mass);
+  return car;
 }
-function deformCar(hitWorld,strength) {
-  if(!bodyMesh||!bodyBase||damage>=100)return;
-  const local=player.worldToLocal(hitWorld.clone());
-  local.sub(bodyMesh.position);
-  const attr=bodyMesh.geometry.attributes.position;
-  const arr=attr.array;
-  const force=Math.min(1.15,strength);
-  for(let i=0;i<arr.length;i+=3){
-    const dx=bodyBase[i]-local.x,dy=bodyBase[i+1]-local.y,dz=bodyBase[i+2]-local.z;
-    const dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
-    if(dist<1.12){
-      const f=Math.pow(1-dist/1.12,2)*force;
-      bodyDents[i]+=THREE.MathUtils.clamp(-dx/(dist+.2)*f*.28,-.18,.18);
-      bodyDents[i+1]+=THREE.MathUtils.clamp(-dy/(dist+.2)*f*.16,-.12,.12);
-      bodyDents[i+2]+=THREE.MathUtils.clamp(-dz/(dist+.2)*f*.32,-.22,.22);
-    }
+function recordImpact(car,point,normal,relativeSpeed,otherMass) {
+  const result=applyVehicleImpact(car,point,normal,relativeSpeed,otherMass,scene);
+  if(car===player?.userData?.car&&result.severity>0){
+    damage=Math.round(result.total);
+    $('damageText').textContent=damage+'% повреждений';
+    $('damageFill').style.width=damage+'%';
+    if(result.severity>.82)toast('Сильный удар. Детали кузова деформированы.');
   }
-  for(let i=0;i<arr.length;i++)arr[i]=bodyBase[i]+bodyDents[i];
-  attr.needsUpdate=true;bodyMesh.geometry.computeVertexNormals();
-  damage=Math.min(100,damage+Math.round(4+force*13));
-  $('damageText').textContent=damage+'% повреждений';
-  $('damageFill').style.width=damage+'%';
+  return result;
 }
 function createPlayer() {
   const car=makeCar(0x20bac0,true);
   car.root.position.set(0,0,34);
   player=car.root;bodyMesh=car.body;
-  bodyBase=bodyMesh.geometry.attributes.position.array.slice();
-  bodyDents=new Float32Array(bodyBase.length);
   player.userData.car=car;
   player.userData.wheels=car.wheels;
 }
@@ -334,78 +325,93 @@ function collideWithWorld() {
     const dx=player.position.x-b.x,dz=player.position.z-b.z;
     if(Math.abs(dx)<b.hx+1.05&&Math.abs(dz)<b.hz+1.05){
       const px=b.hx+1.05-Math.abs(dx),pz=b.hz+1.05-Math.abs(dz);
-      if(px<pz)player.position.x+=Math.sign(dx||1)*(px+.05);
-      else player.position.z+=Math.sign(dz||1)*(pz+.05);
-      const impact=new THREE.Vector3(player.position.x,1,player.position.z);
-      if(performance.now()-lastHit>650){deformCar(impact,Math.min(1.1,playerVelocity.length()/18));lastHit=performance.now();toast('Удар! Кузов получил повреждения.');}
-      playerVelocity.multiplyScalar(-.24);hit=true;break;
+      let normal;
+      if(px<pz){
+        normal=new THREE.Vector3(Math.sign(dx||1),0,0);
+        player.position.x+=normal.x*(px+.05);
+      }else{
+        normal=new THREE.Vector3(0,0,Math.sign(dz||1));
+        player.position.z+=normal.z*(pz+.05);
+      }
+      const closing=Math.max(0,-playerVelocity.dot(normal));
+      const contact=player.position.clone().addScaledVector(normal,-1.02);contact.y=.84;
+      if(closing>1.3&&performance.now()-lastHit>420){
+        recordImpact(player.userData.car,contact,normal,closing,24000);
+        lastHit=performance.now();toast('Удар о здание · кузов смят в зоне контакта');
+      }
+      resolveStaticImpact(playerVelocity,normal,.10);
+      hit=true;break;
     }
   }
   if(Math.abs(player.position.x)>citySize||Math.abs(player.position.z)>citySize){
-    player.position.x=THREE.MathUtils.clamp(player.position.x,-citySize,citySize);
-    player.position.z=THREE.MathUtils.clamp(player.position.z,-citySize,citySize);
-    playerVelocity.multiplyScalar(-.25);hit=true;
+    let normal;
+    if(Math.abs(player.position.x)>citySize){
+      normal=new THREE.Vector3(-Math.sign(player.position.x),0,0);
+      player.position.x=THREE.MathUtils.clamp(player.position.x,-citySize,citySize);
+    }else{
+      normal=new THREE.Vector3(0,0,-Math.sign(player.position.z));
+      player.position.z=THREE.MathUtils.clamp(player.position.z,-citySize,citySize);
+    }
+    const closing=Math.max(0,-playerVelocity.dot(normal));
+    if(closing>3&&performance.now()-lastHit>600){
+      const contact=player.position.clone().addScaledVector(normal,-1);contact.y=.8;
+      recordImpact(player.userData.car,contact,normal,closing,18000);
+      lastHit=performance.now();
+    }
+    resolveStaticImpact(playerVelocity,normal,.08);hit=true;
   }
   return hit;
 }
 function updatePlayer(dt) {
   const input=updateControls();
-  const forward=new THREE.Vector3(0,0,-1).applyQuaternion(player.quaternion);
-  const right=new THREE.Vector3(1,0,0).applyQuaternion(player.quaternion);
-  let longitudinal=playerVelocity.dot(forward);
-  let lateral=playerVelocity.dot(right);
-
-  // Max-inspired arcade handling: speed-sensitive steering and reduced grip on wet roads.
-  // This is a new, lightweight model written for the browser build.
-  const grip = raining ? 0.66 : 0.98;
-  const absSpeed=Math.abs(longitudinal);
-  if(input.throttle){
-    const engineForce=9.6*(1-.28*Math.min(absSpeed/44,1));
-    longitudinal+=engineForce*dt;
-  }
-  if(input.brake){
-    if(longitudinal>.15)longitudinal=Math.max(0,longitudinal-23*dt);
-    else longitudinal=Math.max(-10,longitudinal-8*dt);
-  }
-  const rollingDrag=(.19+absSpeed*.032)*dt;
-  longitudinal-=Math.sign(longitudinal)*rollingDrag;
-  if(!input.throttle&&!input.brake&&Math.abs(longitudinal)<.12)longitudinal=0;
-  longitudinal=THREE.MathUtils.clamp(longitudinal,-10,44);
-
-  const gripNow = grip * (input.hand ? 0.56 : 1);
-  lateral*=Math.exp(-dt*(input.hand?2.25:9.2*gripNow));
-  const steerCommand=input.steer*(.37/(1+longitudinal*longitudinal*.013/gripNow));
-  player.rotation.y-=steerCommand*longitudinal*dt/3.8;
-
-  const newForward=new THREE.Vector3(0,0,-1).applyQuaternion(player.quaternion);
-  const newRight=new THREE.Vector3(1,0,0).applyQuaternion(player.quaternion);
-  playerVelocity.copy(newForward.multiplyScalar(longitudinal).add(newRight.multiplyScalar(lateral)));
+  const car=player.userData.car;
+  const result=integrateVehicle(player,playerVelocity,input,dt,raining?0.92:0.03,car.physics);
   player.position.addScaledVector(playerVelocity,dt);
   collideWithWorld();
   speed=playerVelocity.length();
-  player.userData.wheels.forEach((w)=>{w.rotation.x+=longitudinal*dt*2.1;});
-  player.position.y=0;
-  player.rotation.z=THREE.MathUtils.damp(player.rotation.z,-input.steer*.045*Math.min(speed/20,1),5,dt);
-  player.rotation.x=THREE.MathUtils.damp(player.rotation.x,input.brake*.025,4,dt);
+  reverseGear=result.longitudinal<-.35;
+  stepSuspension(car,car.physics,input,dt,speed);
+  if(!car.physics || !car.wheels) return;
+  player.position.y=car.physics.heave;
 }
 function updateTraffic(dt) {
   for(const item of traffic){
     const p=item.car.root.position;
-    if(item.axis===0)p.z-=item.dir*item.velocity*dt;
-    else p.x+=item.dir*item.velocity*dt;
+    const baseVelocity=item.axis===0
+      ? new THREE.Vector3(0,0,-item.dir*item.velocity)
+      : new THREE.Vector3(item.dir*item.velocity,0,0);
+    item.impulse ??=new THREE.Vector3();
+    p.addScaledVector(baseVelocity,dt);
+    p.addScaledVector(item.impulse,dt);
+    item.impulse.multiplyScalar(Math.exp(-3.8*dt));
     if(item.axis===0&&Math.abs(p.z)>citySize-5)p.z=-Math.sign(p.z)*(citySize-5);
     if(item.axis===1&&Math.abs(p.x)>citySize-5)p.x=-Math.sign(p.x)*(citySize-5);
     item.cooldown=Math.max(0,item.cooldown-dt);
+
     const dx=player.position.x-p.x,dz=player.position.z-p.z,dist=Math.hypot(dx,dz);
-    if(dist<2.75&&item.cooldown<=0){
+    if(dist<2.8&&item.cooldown<=0){
       const normal=new THREE.Vector3(dx,0,dz).normalize();
       if(normal.lengthSq()<.1)normal.set(1,0,0);
-      player.position.addScaledVector(normal,1.0);
-      playerVelocity.addScaledVector(normal,Math.max(3,speed*.45));
-      deformCar(new THREE.Vector3((player.position.x+p.x)/2,.85,(player.position.z+p.z)/2),Math.min(1.15,speed/24));
-      item.car.root.position.addScaledVector(normal,-1.2);
-      item.cooldown=1.2;lastHit=performance.now();toast('Столкновение с машиной!');
+      const trafficVelocity=baseVelocity.clone().add(item.impulse);
+      const playerMass=player.userData.car.mass;
+      const trafficMass=item.car.mass;
+      const relative=playerVelocity.clone().sub(trafficVelocity);
+      const closing=Math.max(0,-relative.dot(normal));
+      if(closing>1.0){
+        const contact=new THREE.Vector3((player.position.x+p.x)*.5,.84,(player.position.z+p.z)*.5);
+        recordImpact(player.userData.car,contact,normal,closing,trafficMass);
+        recordImpact(item.car,contact,normal.clone().negate(),closing,playerMass);
+        resolveVehiclePair(playerVelocity,trafficVelocity,normal,playerMass,trafficMass,.14);
+        item.impulse.copy(trafficVelocity.sub(baseVelocity));
+        player.position.addScaledVector(normal,.42);
+        item.car.root.rotation.y+=normal.x*.055;
+        item.cooldown=1.15;lastHit=performance.now();
+        toast('Столкновение · импульс передан обеим машинам');
+      }else{
+        item.cooldown=.35;
+      }
     }
+    item.car.wheels.forEach(w=>{w.rotation.x+=item.dir*item.velocity*dt/.39;});
   }
 }
 function updatePedestrians(dt) {
@@ -465,9 +471,10 @@ function flashHorn() {
 }
 function resetCar() {
   player.position.set(0,0,34);player.rotation.set(0,0,0);playerVelocity.set(0,0,0);
-  damage=0;bodyDents.fill(0);const a=bodyMesh.geometry.attributes.position;
-  for(let i=0;i<a.array.length;i++)a.array[i]=bodyBase[i];a.needsUpdate=true;bodyMesh.geometry.computeVertexNormals();
-  $('damageText').textContent='0% повреждений';$('damageFill').style.width='0%';
+  repairVehicle(player.userData.car,scene);
+  player.rotation.set(0,0,0);player.position.y=0;
+  Object.assign(player.userData.car.physics,{yawRate:0,pitch:0,pitchVelocity:0,roll:0,rollVelocity:0,heave:0,heaveVelocity:0});
+  damage=0;$('damageText').textContent='0% повреждений';$('damageFill').style.width='0%';
   toast('Машина восстановлена.');
 }
 function bindUI() {
@@ -507,7 +514,7 @@ function animate() {
   requestAnimationFrame(animate);
   const dt=Math.min(clock.getDelta(),.04);
   if(paused)return;
-  updatePlayer(dt);updateTraffic(dt);updatePedestrians(dt);updateRain(dt);updateCamera(dt);
+  updatePlayer(dt);updateTraffic(dt);updatePedestrians(dt);updateRain(dt);updateLooseParts(scene,dt);updateCamera(dt);
   hornCooldown=Math.max(0,hornCooldown-dt);toastTimer=Math.max(0,toastTimer-dt);
   if(toastTimer<=0)$('toast').classList.remove('show');
   $('speed').textContent=String(Math.round(speed*3.6)).padStart(3,'0');
