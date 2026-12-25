@@ -91,7 +91,7 @@ function maybeDetachBumper(car, zone, depth, normal, relativeSpeed, scene) {
   scene.attach(bumper);
   state.detached.add(key);
   bumper.userData.loosePart = {
-    velocity: normal.clone().multiplyScalar(Math.max(1.6, relativeSpeed * 0.23))
+    velocity: normal.clone().negate().multiplyScalar(Math.max(1.6, relativeSpeed * 0.23))
       .add(new THREE.Vector3(0, 1.1 + depth, 0)),
     angular: new THREE.Vector3(1.2, 0.8, 1.5),
     life: 0
@@ -110,7 +110,7 @@ export function applyVehicleImpact(car, point, normal, relativeSpeed, otherMass 
   const rawDepth = clamp(energy / 235000, 0.025, 1.35);
   const zone = Math.abs(normalLocal.z) > 0.58
     ? (normalLocal.z > 0 ? 'front' : 'rear')
-    : (normalLocal.x > 0 ? 'right' : 'left');
+    : (normalLocal.x < 0 ? 'right' : 'left');
   const cells = state[zone];
 
   for (let i = 0; i < 5; i++) {
